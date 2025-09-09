@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <link rel="icon" href="data:,">
+  <meta charset="utf-8" />
+  <title>Animal Recognition</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root { --teal:#0e3c41; --lime:#c8f36b; --muted:#8aa; --card:#fff; }
+    body { font-family: system-ui, Arial, sans-serif; margin:0; background:#f6f8fa; color:#0b1320; }
+    header { background:var(--teal); color:white; padding:18px 20px; }
+    h1 { margin:0; font-size:20px; }
+    .wrap { max-width:840px; margin:24px auto; padding:0 16px; }
+    .card { background:var(--card); border-radius:14px; box-shadow:0 10px 30px rgba(0,0,0,.06); padding:20px; }
+    .row { display:flex; gap:20px; align-items:flex-start; flex-wrap:wrap; }
+    .uploader { border:2px dashed #cdd; border-radius:12px; padding:18px; text-align:center; flex:1 1 280px; }
+    .uploader.drag { border-color:var(--teal); background:#eef7f8; }
+    .btn { background:var(--lime); border:none; padding:10px 16px; border-radius:10px; font-weight:600; cursor:pointer; }
+    .btn[disabled]{opacity:.6; cursor:not-allowed}
+    img#preview { max-width:320px; border-radius:12px; display:block; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; }
+    th, td { padding:10px; border-bottom:1px solid #eee; text-align:left; }
+    .hint { color:var(--muted); font-size:13px; }
+    footer { color:#678; font-size:12px; text-align:center; padding:20px 12px; }
+  </style>
+</head>
+<body>
+  <header><h1>🐾 Animal Recognition</h1></header>
+  <div class="wrap">
+    <div class="card">
+      <div class="row">
+        <div class="uploader" id="drop">
+          <p><strong>Drop an image</strong> or select one:</p>
+          <input type="file" id="file" accept="image/*" />
+          <p class="hint">JPEG / PNG / WEBP</p>
+          <button class="btn" id="submit" disabled>Analyze</button>
+        </div>
+        <div>
+          <img id="preview" alt="" />
+        </div>
+      </div>
+
+      <div id="result"></div>
+    </div>
+  </div>
+
+  <footer>Powered by FastAPI + TensorFlow (MobileNetV2)</footer>
+
+  <script>
+    const API_URL = "http://127.0.0.1:8001/predict"; // change to your deployed API later
+
+    const fileInput = document.getElementById('file');
+    const drop = document.getElementById('drop');
+    const submitBtn = document.getElementById('submit');
+    const preview = document.getElementById('preview');
+    const result = document.getElementById('result');
+    let selectedFile = null;
+
+    function setPreview(file){
+      const url = URL.createObjectURL(file);
+      preview.src = url;
+      submitBtn.disabled = false;
+    }
+
+    // Drag & drop
+    ;['dragenter','dragover'].forEach(evt=>{
+      drop.addEventListener(evt,(e)=>{ e.preventDefault(); e.stopPropagation(); drop.classList.add('drag'); });
+    });
+    ;['dragleave','drop'].forEach(evt=>{
+      drop.addEventListener(evt,(e)=>{ e.preventDefault(); e.stopPropagation(); drop.classList.remove('drag'); });
+    });
+    drop.addEventListener('drop', (e)=>{
+      const f = e.dataTransfer.files?.[0];
+      if (f && f.type.startsWith('image/')) {
+        selectedFile = f; fileInput.value = ''; setPreview(f);
+      }
+    });
+
+    // File picker
+    fileInput.addEventListener('change', (e)=>{
+      const f = e.target.files?.[0];
+      if (f && f.type.startsWith('image/')) {
+        selectedFile = f; setPreview(f);
+      }
+    });
+
+    // Call API
+    submitBtn.addEventListener('click', async ()=>{
+      if (!selectedFile) return;
+      submitBtn.disabled = true; submitBtn.textContent = "Analyzing…";
+      result.innerHTML = "";
+
+      try {
+        const form = new FormData();
+        form.append('file', selectedFile, selectedFile.name);
+
+        const res = await fetch(API_URL, { method:'POST', body: form });
+        if (!res.ok) {
+          const err = await res.json().catch(()=>({detail:res.statusText}));
+          throw new Error(err.detail || 'Request failed');
+        }
+        const data = await res.json();
+
+        // Render results
+        const rows = (data.results || [])
+          .map(r => `<tr><td>${r.label}</td><td>${(r.prob*100).toFixed(2)}%</td></tr>`)
+          .join('');
+
+        result.innerHTML = `
+          <h3>Top predictions</h3>
+          <table>
+            <thead><tr><th>Label</th><th>Confidence</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        `;
+      } catch (e) {
+        result.innerHTML = `<p style="color:#c00"><strong>Error:</strong> ${e.message}</p>`;
+      } finally {
+        submitBtn.disabled = false; submitBtn.textContent = "Analyze";
+      }
+    });
+  </script>
+</body>
+</html>
